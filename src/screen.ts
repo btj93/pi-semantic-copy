@@ -138,7 +138,7 @@ export function semanticText(tui: any, sel: Sel, format: smap.CopyFormat): strin
 	return parts.join("\n").replace(/^\n+|\s+$/g, "");
 }
 
-function original(tui: any, name: (typeof PATCHED)[number]) {
+export function original(tui: any, name: (typeof PATCHED)[number]) {
 	const fn = (TuiAltScreen.prototype as any)[ORIGINALS][name];
 	return (...args: any[]) => fn.apply(tui, args);
 }

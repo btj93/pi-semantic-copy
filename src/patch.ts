@@ -1,5 +1,6 @@
 // Patches TuiAltScreen's selection methods; every patch falls back to the original on failure.
 import { sliceByColumn, TuiAltScreen, visibleWidth } from "@earendil-works/pi-tui";
+import { draftSelection } from "./draft.ts";
 import * as smap from "./smap.ts";
 import {
 	applyRange,
@@ -48,7 +49,9 @@ export function install(): string | undefined {
 
 	proto.getActiveSelectionText = guard("getActiveSelectionText", function () {
 		const sel = this.getSelectionBounds();
-		return sel ? semanticText(this, sel, settings.mode as smap.CopyFormat) || undefined : undefined;
+		if (!sel) return undefined;
+		if (!sel.start.scrollView) return draftSelection(this, sel, this.previousScreen, this.currentLayout?.root)?.text;
+		return semanticText(this, sel, settings.mode as smap.CopyFormat) || undefined;
 	});
 
 	proto.applySelection = function (this: any, screen: string[], layout = this.currentLayout) {
@@ -57,16 +60,20 @@ export function install(): string | undefined {
 			const sel: Sel | undefined = settings.mode === "off" ? undefined : this.getSelectionBounds();
 			const ctx = sel?.start.scrollView ? contextOf(this, sel.start.scrollView, layout) : undefined;
 			this.__semanticCopy = ctx && { ...ctx, sel, ranges: new Map() };
+			this.__semanticDraft = sel && draftSelection(this, sel, screen, layout?.root)?.ranges;
 			return originals.applySelection.call(this, screen, layout);
 		} catch {
 			return originals.applySelection.call(this, screen, layout);
 		} finally {
 			this.__semanticCopy = undefined;
+			this.__semanticDraft = undefined;
 		}
 	};
 
 	// Inside applySelection only: narrow each row's highlight to the cells the copy will contain.
 	proto.getSelectionColumns = guard("getSelectionColumns", function (line, row, _selection, minColumn = 0, maxColumn) {
+		const draft = this.__semanticDraft?.get(row);
+		if (draft) return draft;
 		const ctx = this.__semanticCopy;
 		if (!ctx) return undefined;
 		const dy = ctx.box.rect.y - ctx.sel.start.scrollView.scrollTop;

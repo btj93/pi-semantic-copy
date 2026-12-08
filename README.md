@@ -38,9 +38,15 @@ It needs fullscreen mode (`"tuiMode": "fullscreen"`, Pi's default).
 | Fourth click | The whole block: paragraph, list, table, code block or quote |
 | Alt+click | Selects and copies the block under the pointer |
 
+Drag within the typing area to copy your draft without soft wraps or editor padding. Typed newlines
+and spaces are preserved. Both `plain` and `markdown` copy draft text as typed; `off` restores Pi's
+screen-based copy. Selections that cross out of the editor use Pi's normal copy.
+
 `Ctrl+X` (`app.message.copy`) uses the same text when `fullscreenCopyOnSelect` is `false`.
 
 ### Keyboard
+
+These modes work on the transcript, not the draft.
 
 `/copy-block` picks a block. It starts on the newest block.
 
