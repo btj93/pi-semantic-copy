@@ -1,7 +1,7 @@
 # pi-semantic-copy
 
 > **Experimental.** This extension patches private internals of Pi's fullscreen mode. It is tested with
-> **Pi 1.5.x and 1.6.x**. On other versions it warns at startup, and it switches itself off if the methods it
+> **Pi 1.5.x to 1.8.x**. On other versions it warns at startup, and it switches itself off if the methods it
 > patches are missing.
 
 Pi's fullscreen transcript copies exactly what it draws, so a mouse selection picks up blockquote
