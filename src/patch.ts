@@ -20,6 +20,20 @@ import {
 
 export const settings: { mode: Mode } = { mode: "plain" };
 
+// Pi drops scroll-view selection (and with it semantic copy) while any overlay is visible. A non-capturing
+// overlay (e.g. a pinned-prompt bar shown when scrolled back) takes no input, so it must not count.
+function withoutPassiveOverlays<T>(tui: any, run: () => T): T {
+	const stack: any[] = tui.overlayStack ?? [];
+	const passiveOnly = stack.length > 0 && stack.every((o) => o.options?.nonCapturing || !tui.isOverlayVisible(o));
+	if (!passiveOnly) return run();
+	tui.hasOverlay = () => false;
+	try {
+		return run();
+	} finally {
+		delete tui.hasOverlay;
+	}
+}
+
 export function install(): string | undefined {
 	const proto = TuiAltScreen.prototype as any;
 	const missing = [
@@ -113,6 +127,9 @@ export function install(): string | undefined {
 	};
 
 	proto.handleSelectionMouseEvent = function (this: any, event: any) {
+		return withoutPassiveOverlays(this, () => handleMouse.call(this, event));
+	};
+	const handleMouse = function (this: any, event: any) {
 		const press = !event.release && (event.button & 32) === 0 && (event.button & 3) === 0;
 		if (press) this.__semanticBlock = false;
 		if (press && settings.mode !== "off" && (event.button & 8) !== 0 && !this.hasOverlay()) {

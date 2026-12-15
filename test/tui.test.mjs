@@ -178,3 +178,11 @@ test("alt-click under an overlay does not copy the transcript", () => {
 	mouse(3, screen().findIndex((l) => l.includes("para two")), { button: 8 });
 	assert.equal(copied, undefined);
 });
+
+test("a non-capturing overlay (pinned prompt bar) does not disable semantic copy", () => {
+    const { tui, screen, drag } = setup("A paragraph that is long enough to soft wrap across a couple of rows.");
+    tui.showOverlay({ render: () => ["pinned"], invalidate() {} }, { anchor: "top-left", row: 0, col: 0, width: "100%", nonCapturing: true });
+    tui.doRender();
+    const r = screen().findIndex((l) => l.includes("paragraph"));
+    assert.equal(drag(1, r, 38, r + 1), "A paragraph that is long enough to soft wrap across a couple of rows.");
+});
