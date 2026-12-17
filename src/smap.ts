@@ -439,25 +439,58 @@ function selectedSegs(map: LeafMap, ranges: RowRanges): Sel[] {
 
 const sameCell = (x?: TableRef, y?: TableRef) => !!x && !!y && x.tid === y.tid && x.lrow === y.lrow && x.col === y.col;
 
-/** Selected segments, narrowed to one table cell when the drag starts and ends inside that cell. */
-function selection(map: LeafMap, ranges: RowRanges): { sel: Sel[]; singleCell: boolean } {
+/**
+ * Selected segments. A drag that starts and ends in one table cell narrows to that cell; a drag that starts and ends in
+ * the same table selects the block of cells between its two ends, as a table selection does.
+ */
+function selection(map: LeafMap, ranges: RowRanges): { sel: Sel[]; singleCell: boolean; block: boolean } {
 	const sel = selectedSegs(map, ranges);
 	const rows = [...ranges.keys()].sort((x, y) => x - y);
-	if (!rows.length) return { sel, singleCell: false };
-	const tableAt = (row: number, col: number) =>
-		map.rowSegs[row]?.map((i) => map.segs[i]).find((s) => s.table && col >= s.start - 1 && col <= s.end)?.table;
-	const first = tableAt(rows[0], ranges.get(rows[0])![0]);
-	const last = tableAt(rows.at(-1)!, ranges.get(rows.at(-1)!)![1] - 1);
-	if (!sameCell(first, last)) return { sel, singleCell: false };
-	return { sel: sel.filter((s) => sameCell(s.seg.table, first)), singleCell: true };
+	if (!rows.length) return { sel, singleCell: false, block: false };
+	const first = tableCell(map, rows[0], ranges.get(rows[0])![0]);
+	const last = tableCell(map, rows.at(-1)!, ranges.get(rows.at(-1)!)![1] - 1);
+	if (sameCell(first, last)) return { sel: sel.filter((s) => sameCell(s.seg.table, first)), singleCell: true, block: false };
+	if (first && last && first.tid === last.tid) return { sel: cellBlock(map, rows, first, last), singleCell: false, block: true };
+	return { sel, singleCell: false, block: false };
+}
+
+/** The table cell at a leaf column; padding and borders count for the nearest cell on that row. */
+function tableCell(map: LeafMap, row: number, col: number): TableRef | undefined {
+	let best: { ref: TableRef; gap: number } | undefined;
+	for (const i of map.rowSegs[row] ?? []) {
+		const seg = map.segs[i];
+		if (!seg.table) continue;
+		const gap = col < seg.start - 1 ? seg.start - 1 - col : Math.max(0, col - seg.end);
+		if (!best || gap < best.gap) best = { ref: seg.table, gap };
+	}
+	return best?.ref;
+}
+
+/** Every cell of one table between two cells, on the rows the drag covers. */
+function cellBlock(map: LeafMap, rows: number[], a: TableRef, b: TableRef): Sel[] {
+	const onRows = new Set(rows);
+	const [colLo, colHi] = [Math.min(a.col, b.col), Math.max(a.col, b.col)];
+	const [rowLo, rowHi] = [Math.min(a.lrow, b.lrow), Math.max(a.lrow, b.lrow)];
+	return map.segs
+		.filter((s) => s.table?.tid === a.tid && onRows.has(s.row) && s.table.col >= colLo && s.table.col <= colHi && s.table.lrow >= rowLo && s.table.lrow <= rowHi)
+		.map((seg) => ({ seg, a: seg.start, b: seg.end }));
+}
+
+/** Text of a cell block: one line per table row, one tab per column, empty cells kept. */
+function blockText(map: LeafMap, sel: Sel[]): string {
+	const refs = sel.map((s) => s.seg.table!);
+	const lrows = [...new Set(refs.map((r) => r.lrow))].sort((x, y) => x - y);
+	const cols = [...new Set(refs.map((r) => r.col))].sort((x, y) => x - y);
+	return lrows.map((lrow) => cols.map((col) => cellText(map, { tid: refs[0].tid, lrow, col })).join("\t")).join("\n");
 }
 
 /** Text for a selection inside one leaf. */
 export function leafText(map: LeafMap, ranges: RowRanges, format: CopyFormat): string {
-	const { sel, singleCell } = selection(map, ranges);
+	const { sel, singleCell, block } = selection(map, ranges);
 	if (!sel.length) return "";
 	if (format === "markdown") return markdownText(map, sel, singleCell);
 	if (singleCell) return runText(map, sel).trim();
+	if (block) return blockText(map, sel);
 	const parts: string[] = [];
 	for (let i = 0; i < sel.length; ) {
 		const tid = sel[i].seg.table?.tid;

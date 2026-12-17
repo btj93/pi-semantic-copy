@@ -186,3 +186,23 @@ test("a non-capturing overlay (pinned prompt bar) does not disable semantic copy
     const r = screen().findIndex((l) => l.includes("paragraph"));
     assert.equal(drag(1, r, 38, r + 1), "A paragraph that is long enough to soft wrap across a couple of rows.");
 });
+
+test("drag across table cells highlights and copies only the block of cells", () => {
+	const { tui, screen, drag } = setup("| Key | Use | Note |\n|---|---|---|\n| a | one | x |\n| b | two | y |\n| c | three | z |");
+	const highlighted = (row) => {
+		const raw = tui.previousScreen[row];
+		const i = raw.indexOf("\x1b[7m");
+		return i < 0 ? "" : stripTerminalSequences(raw.slice(i).split("\x1b[27m")[0]);
+	};
+	const s = screen();
+	const top = s.findIndex((l) => l.includes("one"));
+	const bottom = s.findIndex((l) => l.includes("two"));
+	const use = s[top].indexOf("one");
+	assert.equal(drag(use, top, use + 2, bottom), "one\ntwo", s.join("\n"));
+	assert.ok(highlighted(top).includes("one") && !highlighted(top).includes("a"), JSON.stringify(highlighted(top)));
+	assert.ok(highlighted(bottom).includes("two") && !highlighted(bottom).includes("b"), JSON.stringify(highlighted(bottom)));
+
+	const note = s[bottom].indexOf("y");
+	assert.equal(drag(use, top, note, bottom), "one\tx\ntwo\ty", s.join("\n"));
+	assert.ok(!highlighted(top).includes("a"), JSON.stringify(highlighted(top)));
+});
